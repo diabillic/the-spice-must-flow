@@ -142,7 +142,7 @@ def test_nothing_identifying_is_stored(setup):
     saved = json.dumps(e.state["electric"])
     for private in ("Jane", "1234-5678", "Main St", "AAMkAGI2", "Your PSEG bill", "bills@example.com"):
         assert private not in saved
-    assert set(e.bills()[0]) == {"start", "end", "kwh", "amount", "due", "received", "msg"}
+    assert set(e.bills()[0]) == {"start", "end", "kwh", "amount", "due", "payment", "received", "msg"}
 
 
 def test_month_prorates_by_days_and_estimates_the_unbilled_rest(setup):
@@ -273,3 +273,14 @@ def test_a_locked_bill_waits_and_is_read_once_the_password_is_set(tmp_path):
     assert [b["amount"] for b in e.bills()] == [184.20]
     assert "electric:pdf-password" not in agent.problems
     assert agent.said.count("❌ The PSEG bill PDF is locked") == 1
+
+
+def test_a_balanced_billing_bill_says_both_the_charges_and_the_payment(setup):
+    from tests.test_pseg import PSEG_EMAIL, PSEG_PDF
+    e, box, agent, _ = setup
+    e.poll(ts("2026-11-20T09:00"))  # the first look: nothing in the mailbox yet
+    box.pdfs = lambda mid: [pdf_with(PSEG_PDF)]
+    box.mail.append({"id": "m1", "receivedDateTime": "2026-12-05T12:00:00Z", "subject": "Your PSEG bill",
+                     "hasAttachments": True, "body": {"content": PSEG_EMAIL}})
+    e.poll(ts("2026-12-06T09:00"))
+    assert agent.said == ["🧾 Electric bill: 905 kWh, $412.55 (balanced billing: you pay $347.00), due Dec 28"]

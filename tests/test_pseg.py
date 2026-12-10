@@ -32,3 +32,49 @@ def test_email_without_pdf_or_amount_is_unreadable():
 
 def test_a_credit_is_negative():
     assert parse_bill("Billing Period: Oct 14, 2026 - Nov 12, 2026\nAmount Due: -$12.40 CR", []).amount == -12.40
+
+
+# Laid out the way PSEG Long Island's PDF text comes out (numbers invented): the account summary
+# with the balanced-billing payment, a daily-usage chart, then the charge details.
+PSEG_PDF = """Amount Due $  347.00
+ACCOUNT SUMMARY
+Service From Nov 4, 2026 - Dec 3, 2026
+$ 347.00Previous balance
+-347.00Payment(s) Received Through 11/20/26 -
+0.00Balance Remaining
+347.00Balanced Billing Due
+$ 347.00Automatic Withdrawal on Dec 22, 2026 -
+A 1.5% late payment fee will be applied to outstanding charges if
+payment is not received by December 28, 2026
+Daily Usage
+Dec 02 31 kWh
+Dec 03 33 kWh
+Total Use
+905 kWh
+Electricity used in 29 day(s) 905 KWH
+DETAILS OF CURRENT ENERGY CHARGES
+48% Delivery & System Charges $ 198.10
+51% Power Supply Charges $ 210.40
+1% Taxes & Other Charges $ 4.05
+100% Total Charges $ 412.55
+Your current monthly payment amount is $ 347.00
+Amount Due $  347.00
+"""
+PSEG_EMAIL = "Your latest PSEG Long Island bill is attached.\r\nAmount Due\r\n\r\n\r\n$347.00\r\n\r\n"
+
+
+def test_a_balanced_billing_bill_reports_the_actual_charges_and_the_payment():
+    bill = parse_bill(PSEG_EMAIL, [PSEG_PDF])
+    assert (bill.period_start, bill.period_end) == ("2026-11-04", "2026-12-03")
+    assert bill.amount == 412.55 and bill.payment == 347.00
+    assert bill.kwh == 905 and bill.due == "2026-12-28"
+
+
+def test_without_total_charges_the_amount_due_is_the_amount_and_there_is_no_separate_payment():
+    bill = parse_bill("Billing Period: Oct 14, 2026 to Nov 12, 2026\nTotal Amount Due $184.20", [])
+    assert bill.amount == 184.20 and bill.payment is None
+
+
+def test_the_daily_usage_chart_is_never_taken_for_the_months_kwh():
+    pdf = PSEG_PDF.replace("Electricity used in 29 day(s) 905 KWH\n", "")
+    assert parse_bill(PSEG_EMAIL, [pdf]).kwh == 905

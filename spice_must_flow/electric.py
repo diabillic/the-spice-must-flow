@@ -159,7 +159,8 @@ class Electric:
         if announce:
             kwh = f"{bill.kwh:.0f} kWh, " if bill.kwh is not None else ""
             due = f", due {_short(bill.due)}" if bill.due else ""
-            title = f"🧾 Electric bill{' (corrected)' if earlier else ''}: {kwh}${bill.amount:.2f}{due}"
+            pay = f" (balanced billing: you pay ${bill.payment:.2f})" if bill.payment is not None else ""
+            title = f"🧾 Electric bill{' (corrected)' if earlier else ''}: {kwh}${bill.amount:.2f}{pay}{due}"
             self.agent.say(title, "info", [Section("", [f"{_short(bill.period_start)} to {_short(bill.period_end)} "
                                                         f"({(date.fromisoformat(bill.period_end) - date.fromisoformat(bill.period_start)).days} days)"],
                                                    bullets=False)])
