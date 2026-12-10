@@ -99,6 +99,7 @@ class Config:
     graph_secret_expires: date | None = None
     bills_mailbox: str = ""
     pseg_sender: str = ""
+    pseg_pdf_password: str = ""  # PSEG locks the bill PDF
 
     # Gas: National Grid bills, with boiler run time from sensi-agent's bus
     nationalgrid_username: str = ""
@@ -185,6 +186,7 @@ class Config:
             graph_secret_expires=expires,
             bills_mailbox=_get("BILLS_MAILBOX") if electric else "",
             pseg_sender=_get("PSEG_SENDER").lower() if electric else "",
+            pseg_pdf_password=_get("PSEG_PDF_PASSWORD") if electric else "",
             nationalgrid_username=_get("NATIONALGRID_USERNAME") if gas else "",
             nationalgrid_password=_get("NATIONALGRID_PASSWORD", strip=False) if gas else "",
             sensi_bus_url=_get("SENSI_BUS_URL"),

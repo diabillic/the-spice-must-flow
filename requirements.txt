@@ -1,5 +1,6 @@
 aiohttp==3.14.5
 apprise==2.0.1
+cryptography==51.0.1
 py-nationalgrid==0.6.8
 pyonwater==0.3.42
 pypdf==7.3.1

@@ -35,10 +35,19 @@ def _short(day: str) -> str:
     return f"{d:%b} {d.day}"
 
 
-def pdf_text(data: bytes) -> str:
+class PdfLocked(Exception):
+    """The PDF is password-protected and the password given doesn't open it."""
+
+
+def pdf_text(data: bytes, password: str = "") -> str:
     from pypdf import PdfReader
     try:
-        return "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(password):
+            raise PdfLocked()
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
+    except PdfLocked:
+        raise
     except Exception as exc:
         log.warning("Can't read a bill PDF: %s", type(exc).__name__)
         return ""
@@ -102,36 +111,50 @@ class Electric:
         self.data.pop("refused_for", None)  # the old name, which a denied mailbox once set
         self.agent.clear("electric:refused")
         self.data["ok_at"] = now
+        if first:  # bills already in the mailbox are stored, never announced, even if read later
+            self.data["first_read_at"] = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         seen = self.data.setdefault("seen", [])
+        held = None  # the first bill that couldn't be read yet: the next look starts there
         for msg in found:
             mid = hashlib.sha256(str(msg.get("id")).encode()).hexdigest()[:16]
             if mid in seen:
                 continue
-            self.take(msg, mid, announce=not first)
-            seen.append(mid)
+            if self.take(msg, mid, announce=msg.get("receivedDateTime", "") > self.data.get("first_read_at", "")):
+                seen.append(mid)
+            elif held is None:
+                held = msg["receivedDateTime"]
         del seen[:-KEEP_SEEN]
         if found:
-            self.data["since"] = found[-1]["receivedDateTime"].replace("Z", "+00:00")
+            self.data["since"] = (held or found[-1]["receivedDateTime"]).replace("Z", "+00:00")
         elif first:
             self.data["since"] = since.isoformat()
         self.check_stale(now)
 
-    def take(self, msg: dict, mid: str, announce: bool) -> None:
+    def take(self, msg: dict, mid: str, announce: bool) -> bool:
+        """Store one bill email. False: its PDF is locked, so it's tried again on the next look."""
         received = msg.get("receivedDateTime", "")[:10]
         body = (msg.get("body") or {}).get("content", "")
         bill = parse_bill(body, [])
         if bill is None and msg.get("hasAttachments"):
-            bill = parse_bill(body, [pdf_text(p) for p in self.graph.pdfs(msg["id"])])
+            try:
+                texts = [pdf_text(p, self.cfg.pseg_pdf_password) for p in self.graph.pdfs(msg["id"])]
+            except PdfLocked:
+                self.agent.problem("electric:pdf-password", "The PSEG bill PDF is locked",
+                                   ["PSEG_PDF_PASSWORD is " + ("wrong" if self.cfg.pseg_pdf_password else "not set")
+                                    + ". Set it to the PDF's password; the bill is read on the next look after that."])
+                return False
+            self.agent.clear("electric:pdf-password")
+            bill = parse_bill(body, texts)
         if bill is None:
             self.agent.problem(f"electric:unreadable:{received}", f"Couldn't read the PSEG bill from {_short(received)}",
                                ["Neither the email nor its PDF showed both the amount due and the billing period. "
                                 "Check the bill by hand; the monthly figure leaves it out."])
-            return
+            return True
         bills = self.data.setdefault("bills", {})
         key = f"{bill.period_start}..{bill.period_end}"
         earlier = bills.get(key)
         if earlier and earlier["received"] > received:
-            return  # an older copy of a bill already corrected
+            return True  # an older copy of a bill already corrected
         bills[key] = {**bill.as_dict(), "received": received, "msg": mid}
         if announce:
             kwh = f"{bill.kwh:.0f} kWh, " if bill.kwh is not None else ""
@@ -140,6 +163,7 @@ class Electric:
             self.agent.say(title, "info", [Section("", [f"{_short(bill.period_start)} to {_short(bill.period_end)} "
                                                         f"({(date.fromisoformat(bill.period_end) - date.fromisoformat(bill.period_start)).days} days)"],
                                                    bullets=False)])
+        return True
 
     # --- Checks ---
 

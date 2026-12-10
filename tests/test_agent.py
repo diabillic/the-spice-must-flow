@@ -126,7 +126,7 @@ def test_check_bills_names_fields_never_values(tmp_path, capsys, monkeypatch):
             return [b"pdf"]
 
     monkeypatch.setattr(main, "open_mailbox", lambda cfg: Box())
-    monkeypatch.setattr(main, "pdf_text", lambda data: "Billing Period: Oct 14, 2026 to Nov 12, 2026\nAccount 1234-5678")
+    monkeypatch.setattr(main, "pdf_text", lambda data, password="": "Billing Period: Oct 14, 2026 to Nov 12, 2026\nAccount 1234-5678")
     cfg = Config(notify_urls=["json://x"], state_dir=str(tmp_path), graph_tenant_id="t", graph_client_id="c",
                  graph_client_secret="s", bills_mailbox="b@example.com", pseg_sender="p@example.com")
     assert main.check(cfg, "bills") == 0
@@ -161,3 +161,28 @@ def test_avatar_is_the_repos_own_image():
     assert AVATAR == "https://raw.githubusercontent.com/diabillic/the-spice-must-flow/main/assets/avatar.png"
     image = Path(__file__).resolve().parents[1] / "assets" / "avatar.png"
     assert image.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_check_bills_says_when_the_pdf_is_locked(tmp_path, capsys, monkeypatch):
+    from spice_must_flow import __main__ as main
+    from spice_must_flow.electric import PdfLocked
+
+    class Box:
+        def messages(self, sender, since, with_body=False):
+            return [{"id": "m1", "receivedDateTime": "2026-11-15T12:00:00Z", "hasAttachments": True,
+                     "body": {"content": "Your bill is attached"}}]
+
+        def pdfs(self, mid):
+            return [b"pdf"]
+
+    def locked(data, password=""):
+        raise PdfLocked()
+
+    monkeypatch.setattr(main, "open_mailbox", lambda cfg: Box())
+    monkeypatch.setattr(main, "pdf_text", locked)
+    cfg = Config(notify_urls=["json://x"], state_dir=str(tmp_path), graph_tenant_id="t", graph_client_id="c",
+                 graph_client_secret="s", bills_mailbox="b@example.com", pseg_sender="p@example.com",
+                 pseg_pdf_password="11111")
+    assert main.check(cfg, "bills") == 1
+    out = capsys.readouterr().out
+    assert "locked" in out and "doesn't open it" in out and "11111" not in out

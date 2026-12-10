@@ -19,7 +19,7 @@ from .bus import Approvals, Runtime, serve_mcp
 from .config import Config
 from .notice import Outbox
 from .state import State
-from .electric import Electric, pdf_text
+from .electric import Electric, PdfLocked, pdf_text
 from .gas import Gas, fetch_bills
 from .graph import Graph
 from .pseg import fields_found
@@ -88,7 +88,12 @@ def check(cfg: Config, what: str, sender: str | None = None) -> int:
         newest = found[-1]
         body = (newest.get("body") or {}).get("content", "")
         pdfs = box.pdfs(newest["id"]) if newest.get("hasAttachments") else []
-        texts = [pdf_text(p) for p in pdfs]
+        try:
+            texts = [pdf_text(p, cfg.pseg_pdf_password) for p in pdfs]
+        except PdfLocked:
+            print(f"newest ({newest['receivedDateTime'][:10]}): the PDF is locked and PSEG_PDF_PASSWORD "
+                  + ("doesn't open it" if cfg.pseg_pdf_password else "isn't set"))
+            return 1
         print(f"newest ({newest['receivedDateTime'][:10]}): {len(pdfs)} PDF" + ("s" if len(pdfs) != 1 else "")
               + f", {sum(len(t) for t in texts)} characters of PDF text")
         for where, (b, t) in (("email", (body, [])), ("email + PDF", (body, texts))):
