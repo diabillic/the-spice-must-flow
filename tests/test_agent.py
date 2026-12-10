@@ -135,3 +135,20 @@ def test_check_bills_names_fields_never_values(tmp_path, capsys, monkeypatch):
     assert "period: found" in out and "amount: found" in out and "due: not found" in out and "kwh: not found" in out
     for private in ("Jane", "184.20", "1234", "Oct 14", "b@example.com", "p@example.com"):
         assert private not in out
+
+
+def test_check_bills_can_look_for_another_sender_once(tmp_path, capsys, monkeypatch):
+    from spice_must_flow import __main__ as main
+    asked = []
+
+    class Box:
+        def messages(self, sender, since, with_body=False):
+            asked.append(sender)
+            return []
+
+    monkeypatch.setattr(main, "open_mailbox", lambda cfg: Box())
+    cfg = Config(notify_urls=["json://x"], state_dir=str(tmp_path), graph_tenant_id="t", graph_client_id="c",
+                 graph_client_secret="s", bills_mailbox="b@example.com", pseg_sender="p@example.com")
+    main.check(cfg, "bills", sender="Me@Example.com")
+    assert asked == ["me@example.com"] and cfg.pseg_sender == "p@example.com"
+    assert "me@example.com" not in capsys.readouterr().out

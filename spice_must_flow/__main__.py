@@ -1,4 +1,4 @@
-"""Entry point: python -m spice_must_flow [check water|bills|gas]
+"""Entry point: python -m spice_must_flow [check water|bills [sender]|gas]
 
 Watches the household's utilities: PSEG bills from a shared mailbox, National Grid gas, and the water
 meter through EyeOnWater; posts a monthly cost report and water leak alerts (see agent.py).
@@ -57,7 +57,7 @@ def read_water(cfg: Config) -> Reading:
     return asyncio.run(read_meter(cfg.eyeonwater_username, cfg.eyeonwater_password, 7))
 
 
-def check(cfg: Config, what: str) -> int:
+def check(cfg: Config, what: str, sender: str | None = None) -> int:
     """Changes nothing: one read of one source, printed without anything that identifies the account."""
     if what == "water":
         if not cfg.water_on:
@@ -79,8 +79,9 @@ def check(cfg: Config, what: str) -> int:
             print("bills: not set up (GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, BILLS_MAILBOX, PSEG_SENDER)")
             return 1
         box = open_mailbox(cfg)
-        found = box.messages(cfg.pseg_sender, datetime.now(timezone.utc) - timedelta(days=400), with_body=True)
-        print(f"bills: {len(found)} messages from the PSEG sender in 400 days"
+        found = box.messages((sender or cfg.pseg_sender).strip().lower(),
+                             datetime.now(timezone.utc) - timedelta(days=400), with_body=True)
+        print(f"bills: {len(found)} messages from the {'given' if sender else 'PSEG'} sender in 400 days"
               + (f", {found[0]['receivedDateTime'][:10]} to {found[-1]['receivedDateTime'][:10]}" if found else ""))
         if not found:
             return 1
@@ -115,8 +116,8 @@ def main() -> None:
     if sys.argv[1:2] == ["check"]:
         what = sys.argv[2] if len(sys.argv) > 2 else ""
         if what not in CHECKS:
-            raise SystemExit(f"usage: python -m spice_must_flow check {'|'.join(CHECKS)}")
-        sys.exit(check(cfg, what))
+            raise SystemExit(f"usage: python -m spice_must_flow check {'|'.join(CHECKS)} [sender, for bills]")
+        sys.exit(check(cfg, what, sys.argv[3] if len(sys.argv) > 3 else None))
     health.reset()
     runtime = Runtime("spice", revision=_revision())
     state = State(cfg.state_path)
