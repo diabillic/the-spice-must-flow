@@ -12,7 +12,7 @@ import time
 from .bus import BusTool, Runtime
 from .config import Config
 from .findings import Finding
-from .notice import ICONS, Message, Outbox, Section
+from .notice import Message, Outbox, Section
 from .state import State
 
 log = logging.getLogger("spice_must_flow")
@@ -20,7 +20,7 @@ log = logging.getLogger("spice_must_flow")
 TICK = 60
 LOOP_WITHIN = 900  # an EyeOnWater or Graph read can take a while
 AUTHOR = "The Spice Must Flow"
-AVATAR = ICONS.format("home-assistant")
+AVATAR = "https://raw.githubusercontent.com/diabillic/the-spice-must-flow/main/assets/avatar.png"  # a sandworm, drawn for this agent
 
 
 class Agent:

@@ -152,3 +152,12 @@ def test_check_bills_can_look_for_another_sender_once(tmp_path, capsys, monkeypa
     main.check(cfg, "bills", sender="Me@Example.com")
     assert asked == ["me@example.com"] and cfg.pseg_sender == "p@example.com"
     assert "me@example.com" not in capsys.readouterr().out
+
+
+def test_avatar_is_the_repos_own_image():
+    from pathlib import Path
+
+    from spice_must_flow.agent import AVATAR
+    assert AVATAR == "https://raw.githubusercontent.com/diabillic/the-spice-must-flow/main/assets/avatar.png"
+    image = Path(__file__).resolve().parents[1] / "assets" / "avatar.png"
+    assert image.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
