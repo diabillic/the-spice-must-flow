@@ -26,6 +26,11 @@ AMOUNT = [rf"(?:Total\s+)?Amount\s+Due[^$\d\n-]{{0,30}}{MONEY}", rf"Total\s+Due[
 CHARGES = [rf"Total\s+Charges[^$\d\n-]{{0,10}}{MONEY}"]
 DUE = [rf"(?:Due\s+Date|Payment\s+Due(?:\s+Date)?|Please\s+pay\s+by|Due\s+by|Pay\s+by)[:\s]*({DATE})",
        rf"payment\s+is\s+not\s+received\s+by\s+({DATE})"]  # PSEG's late-fee date: the due date in effect
+# Balanced billing's running position for the plan year (the "Difference" line has no sign, so it's
+# worked out from these two).
+BB_BILLED = rf"Balanced\s+Billing\s+amount\s+billed\s+to\s+date[^$\d\n-]{{0,10}}{MONEY}"
+BB_COST = rf"Total\s+cost\s+to\s+date[^$\d\n-]{{0,10}}{MONEY}"
+BB_SETTLES = r"Settlement\s+Month\s*[-–:]\s*([A-Z][a-z]+)"
 # The month's total first: the bill's daily-usage chart also says "NN kWh", once a day.
 KWH = [r"Electricity\s+used\s+in\s+\d+\s+day\(s\)\s+([\d,]+(?:\.\d+)?)\s*kWh",
        r"Total\s+Use\s+([\d,]+(?:\.\d+)?)\s*kWh",
@@ -40,11 +45,12 @@ class Bill:
     amount: float  # what the period cost
     due: str | None
     payment: float | None = None  # the amount due, when it differs from the charges (balanced billing)
+    balanced: dict | None = None  # {"billed_to_date", "cost_to_date", "settles"}
 
     def as_dict(self) -> dict:
         d = asdict(self)
         return {"start": d["period_start"], "end": d["period_end"], "kwh": d["kwh"], "amount": d["amount"],
-                "due": d["due"], "payment": d["payment"]}
+                "due": d["due"], "payment": d["payment"], "balanced": d["balanced"]}
 
 
 def to_date(text: str) -> str | None:
@@ -83,7 +89,16 @@ def parse_bill(body_text: str, pdf_texts: list[str]) -> Bill | None:
     due = _first(DUE, texts)
     kwh = _first(KWH, texts)
     return Bill(start, end, float(kwh.group(1).replace(",", "")) if kwh else None, value,
-                to_date(due.group(1)) if due else None, payment)
+                to_date(due.group(1)) if due else None, payment, _balanced(texts))
+
+
+def _balanced(texts: list[str]) -> dict | None:
+    billed, cost = _first([BB_BILLED], texts), _first([BB_COST], texts)
+    if not billed or not cost:
+        return None
+    settles = _first([BB_SETTLES], texts)
+    return {"billed_to_date": _money(billed), "cost_to_date": _money(cost),
+            "settles": settles.group(1) if settles else None}
 
 
 def _money(match) -> float:

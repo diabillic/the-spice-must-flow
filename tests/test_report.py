@@ -143,3 +143,13 @@ def test_agent_tools_cover_the_spec(tmp_path):
     names = {t.name for t in agent.tools()}
     assert {"spice_month", "spice_bills", "spice_water", "spice_leaks", "spice_gas_cost", "agent_status"} <= names
     assert all(t.read_only for t in agent.tools() if t.name.startswith("spice_"))
+
+
+def test_the_balanced_billing_position_is_in_the_electric_line():
+    behind = {**ELECTRIC, "balanced": {"billed_to_date": 2776.00, "cost_to_date": 3103.45, "settles": "February"}}
+    lines = monthly(date(2026, 11, 1), {"electric": behind, "gas": GAS, "water": WATER}).sections[0].lines
+    assert lines[0].endswith("; balanced billing: $327 behind ($2,776 billed, $3,103 used this plan year; "
+                             "settles in February)")
+    ahead = {**ELECTRIC, "balanced": {"billed_to_date": 3200.00, "cost_to_date": 3103.45, "settles": "February"}}
+    lines = monthly(date(2026, 11, 1), {"electric": ahead, "gas": GAS, "water": WATER}).sections[0].lines
+    assert "balanced billing: $97 ahead ($3,200 billed, $3,103 used" in lines[0]

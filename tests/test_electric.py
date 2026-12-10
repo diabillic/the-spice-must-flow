@@ -34,7 +34,8 @@ class Mailbox:
             raise GraphRefused("401")
         if self.fail:
             raise RuntimeError("account 98765 broke")
-        return [m for m in self.mail if m["receivedDateTime"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")]
+        return [m for m in self.mail if m["receivedDateTime"] >= since.strftime("%Y-%m-%dT%H:%M:%SZ")
+                and m.get("from", "pseg@example.com") == sender]
 
     def pdfs(self, mid):
         return []
@@ -142,7 +143,7 @@ def test_nothing_identifying_is_stored(setup):
     saved = json.dumps(e.state["electric"])
     for private in ("Jane", "1234-5678", "Main St", "AAMkAGI2", "Your PSEG bill", "bills@example.com"):
         assert private not in saved
-    assert set(e.bills()[0]) == {"start", "end", "kwh", "amount", "due", "payment", "received", "msg"}
+    assert set(e.bills()[0]) == {"start", "end", "kwh", "amount", "due", "payment", "balanced", "received", "msg"}
 
 
 def test_month_prorates_by_days_and_estimates_the_unbilled_rest(setup):
@@ -284,3 +285,58 @@ def test_a_balanced_billing_bill_says_both_the_charges_and_the_payment(setup):
                      "hasAttachments": True, "body": {"content": PSEG_EMAIL}})
     e.poll(ts("2026-12-06T09:00"))
     assert agent.said == ["🧾 Electric bill: 905 kWh, $412.55 (balanced billing: you pay $347.00), due Dec 28"]
+
+
+def test_the_month_carries_the_latest_balanced_billing_status_received_by_then(setup):
+    from tests.test_pseg import PSEG_EMAIL, PSEG_PDF
+    e, box, agent, _ = setup
+    box.pdfs = lambda mid: [pdf_with(PSEG_PDF)]
+    box.mail.append({"id": "m1", "receivedDateTime": "2026-12-05T12:00:00Z", "subject": "Your PSEG bill",
+                     "hasAttachments": True, "body": {"content": PSEG_EMAIL}})
+    e.poll(ts("2026-12-06T09:00"))
+    assert e.month("2026-12-01", "2027-01-01")["balanced"] == {"billed_to_date": 2776.00, "cost_to_date": 3103.45,
+                                                               "settles": "February"}
+    assert e.month("2026-11-01", "2026-12-01")["balanced"] is None  # not received yet in November
+
+
+def forwarded(mid, received, body, quoted_from):
+    return {"id": mid, "receivedDateTime": received, "subject": "FW: Your PSEG bill", "hasAttachments": False,
+            "from": "me@example.com",
+            "body": {"content": f"From: PSEG Long Island <{quoted_from}>\r\nSent: Friday\r\n\r\n{body}"}}
+
+
+@pytest.fixture
+def forward_setup(tmp_path):
+    def make(forwarder):
+        cfg = Config(notify_urls=["json://x"], state_dir=str(tmp_path), graph_tenant_id="t", graph_client_id="c",
+                     graph_client_secret="s", bills_mailbox="bills@example.com", pseg_sender="pseg@example.com",
+                     bills_forwarder=forwarder)
+        box, agent = Mailbox(), Agent()
+        e = Electric(cfg, State(cfg.state_path), agent, graph=box)
+        e.poll(ts("2026-11-20T09:00"))  # the first look, with nothing there yet
+        return e, box, agent
+    return make
+
+
+def test_a_bill_forwarded_by_the_forwarder_is_read_and_announced(forward_setup):
+    e, box, agent = forward_setup("Me@Example.com")
+    box.mail.append(forwarded("f1", "2026-12-05T12:00:00Z",
+                              bill_text("Nov 4, 2026", "Dec 3, 2026", 969, 266.35, "Dec 27, 2026"), "PSEG@example.com"))
+    e.poll(ts("2026-12-06T09:00"))
+    assert [b["amount"] for b in e.bills()] == [266.35]
+    assert agent.said == ["🧾 Electric bill: 969 kWh, $266.35, due Dec 27"]
+
+
+def test_other_mail_from_the_forwarder_is_ignored_without_an_alert(forward_setup):
+    e, box, agent = forward_setup("me@example.com")
+    box.mail.append(forwarded("f1", "2026-12-05T12:00:00Z", "Lunch Friday?", "friend@example.org"))
+    e.poll(ts("2026-12-06T09:00"))
+    assert e.bills() == [] and agent.said == [] and agent.problems == {}
+
+
+def test_without_a_forwarder_forwarded_mail_is_not_read(forward_setup):
+    e, box, agent = forward_setup("")
+    box.mail.append(forwarded("f1", "2026-12-05T12:00:00Z",
+                              bill_text("Nov 4, 2026", "Dec 3, 2026", 969, 266.35, "Dec 27, 2026"), "pseg@example.com"))
+    e.poll(ts("2026-12-06T09:00"))
+    assert e.bills() == []

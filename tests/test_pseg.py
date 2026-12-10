@@ -59,6 +59,11 @@ DETAILS OF CURRENT ENERGY CHARGES
 100% Total Charges $ 412.55
 Your current monthly payment amount is $ 347.00
 Amount Due $  347.00
+Balanced Billing Status
+Settlement Month - February
+Balanced Billing amount billed to date $ 2,776.00
+Total cost to date $ 3,103.45
+Difference After this bill is paid $ 327.45
 """
 PSEG_EMAIL = "Your latest PSEG Long Island bill is attached.\r\nAmount Due\r\n\r\n\r\n$347.00\r\n\r\n"
 
@@ -78,3 +83,12 @@ def test_without_total_charges_the_amount_due_is_the_amount_and_there_is_no_sepa
 def test_the_daily_usage_chart_is_never_taken_for_the_months_kwh():
     pdf = PSEG_PDF.replace("Electricity used in 29 day(s) 905 KWH\n", "")
     assert parse_bill(PSEG_EMAIL, [pdf]).kwh == 905
+
+
+def test_the_balanced_billing_status_is_read():
+    assert parse_bill(PSEG_EMAIL, [PSEG_PDF]).balanced == {"billed_to_date": 2776.00, "cost_to_date": 3103.45,
+                                                         "settles": "February"}
+
+
+def test_a_bill_without_balanced_billing_has_no_status():
+    assert parse_bill("Billing Period: Oct 14, 2026 to Nov 12, 2026\nTotal Amount Due $184.20", []).balanced is None

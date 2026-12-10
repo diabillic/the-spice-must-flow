@@ -76,7 +76,16 @@ def _line(utility: str, part: dict | None) -> str:
         month += f" ({part['gallons']:,.0f} gal)"
     if utility == "electric" and part.get("estimated_days"):
         month += f" ({part['estimated_days']} days estimated until the next bill)"
-    return f"{name}: {billed}; {month}"
+    return f"{name}: {billed}; {month}" + (_balanced(part["balanced"]) if part.get("balanced") else "")
+
+
+def _balanced(b: dict) -> str:
+    """PSEG's balanced billing: billed so far this plan year against what the electricity cost."""
+    gap = b["billed_to_date"] - b["cost_to_date"]
+    where = "even" if abs(gap) < 0.5 else f"${abs(gap):,.0f} {'ahead' if gap > 0 else 'behind'}"
+    settles = f"; settles in {b['settles']}" if b.get("settles") else ""
+    return (f"; balanced billing: {where} (${b['billed_to_date']:,.0f} billed, ${b['cost_to_date']:,.0f} used "
+            f"this plan year{settles})")
 
 
 def monthly(month: date, parts: dict, corrected: bool = False) -> Message:

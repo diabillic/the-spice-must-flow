@@ -89,6 +89,11 @@ class Electric:
                  else datetime.fromtimestamp(now, timezone.utc) - FIRST_LOOK_BACK)
         try:
             found = self._mailbox().messages(self.cfg.pseg_sender, since, with_body=True)
+            if self.cfg.bills_forwarder:
+                found = sorted(found + [m for m in self._mailbox().messages(self.cfg.bills_forwarder.lower(), since,
+                                                                             with_body=True)
+                                        if self._forwarded_from_pseg(m)],
+                               key=lambda m: m["receivedDateTime"])
         except GraphRefused as refused:
             if refused.secret_rejected:
                 self.data["secret_rejected_for"] = self._secret_hash()
@@ -129,6 +134,12 @@ class Electric:
         elif first:
             self.data["since"] = since.isoformat()
         self.check_stale(now)
+
+    def _forwarded_from_pseg(self, msg: dict) -> bool:
+        """A forward counts only when its quoted header names PSEG's address as the sender."""
+        body = (msg.get("body") or {}).get("content", "")
+        return any(self.cfg.pseg_sender.lower() in line.lower()
+                   for line in body.split("\n") if line.lstrip().lower().startswith("from:"))
 
     def take(self, msg: dict, mid: str, announce: bool) -> bool:
         """Store one bill email. False: its PDF is locked, so it's tried again on the next look."""
@@ -207,6 +218,9 @@ class Electric:
         bills = self.bills()
         billed = [{k: x[k] for k in ("start", "end", "kwh", "amount", "due")} for x in bills
                   if first <= x["received"] < stop]
+        status = [x["balanced"] for x in sorted(bills, key=lambda x: x["received"])
+                  if x.get("balanced") and x["received"] < stop]
+        balanced = status[-1] if status else None
         covered, cost, kwh = set(), 0.0, 0.0
         for x in bills:
             s, e = date.fromisoformat(x["start"]), date.fromisoformat(x["end"])
@@ -221,11 +235,11 @@ class Electric:
         before = [x for x in bills if x["start"] < stop]
         if not before:
             return {"billed": billed, "month_cost": None, "kwh": None, "estimated_days": days,
-                    "why_missing": "no PSEG bills in the mailbox for this month"}
+                    "balanced": balanced, "why_missing": "no PSEG bills in the mailbox for this month"}
         last = before[-1]
         span = (date.fromisoformat(last["end"]) - date.fromisoformat(last["start"])).days
         rest = days - len(covered)
         cost += rest * last["amount"] / span
         kwh += rest * (last["kwh"] or 0) / span
         return {"billed": billed, "month_cost": round(cost, 2), "kwh": round(kwh), "estimated_days": rest,
-                "why_missing": None}
+                "balanced": balanced, "why_missing": None}

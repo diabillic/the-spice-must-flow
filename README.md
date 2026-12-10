@@ -53,7 +53,9 @@ The app gets access to one mailbox only, granted by Exchange, never tenant-wide:
      that mailbox, out of scope for any other. A new assignment can take up to 2 hours to apply.
 3. Set `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_SECRET_EXPIRES`, `BILLS_MAILBOX`
    and `PSEG_SENDER`. If PSEG password-protects the bill PDF, also set the secret `PSEG_PDF_PASSWORD`;
-   a locked bill is held and read on the next look once the password works.
+   a locked bill is held and read on the next look once the password works. If the bills are forwarded
+   into the mailbox rather than redirected, set `BILLS_FORWARDER` to the forwarding address: a forward
+   counts only when its quoted From: line is PSEG's address.
 
 The agent only ever sends GET requests to Graph (and the token request), only to Microsoft's hosts.
 
