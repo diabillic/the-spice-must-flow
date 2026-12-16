@@ -43,7 +43,7 @@ class Agent:
 
 
 class Sensi:
-    """sensi-agent's run-time tool: days and thermostat names, or None when it can't be reached."""
+    """sensi's run-time tool: days and thermostat names, or None when it can't be reached."""
 
     def __init__(self):
         self.days, self.names, self.down, self.calls = {}, ["Hallway"], False, []

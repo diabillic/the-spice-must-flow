@@ -1,4 +1,4 @@
-"""A small client for sensi-agent's bus: the boiler's and thermostats' run time, which the gas estimate
+"""A small client for sensi's bus: the boiler's and thermostats' run time, which the gas estimate
 needs. MCP over HTTP: initialize, the initialized notification, then one tool call. Any failure is
 None, logged by its class only, so the gas report can say the run time is missing rather than $0."""
 
@@ -52,5 +52,5 @@ class SensiClient:
                 raise ValueError("unexpected shape")
             return data
         except Exception as exc:  # the class only: a message could carry anything
-            log.warning("Can't get run time from sensi-agent: %s", type(exc).__name__)
+            log.warning("Can't get run time from sensi: %s", type(exc).__name__)
             return None

@@ -1,11 +1,11 @@
-"""What the heat costs: boiler run time from sensi-agent's thermostats, priced from National Grid gas bills.
+"""What the heat costs: boiler run time from sensi's thermostats, priced from National Grid gas bills.
 
 A modulating boiler burns anything from a tenth of its rating to all of it, so its rating says little
 about the gas used. Instead, each bill gives the burn rate: the therms left after the household's
 non-heating use, divided by the hours the heat ran in that period. It's an estimate, and it can only
 be as good as the assumption that non-heating use stays near the summer level.
 
-National Grid has no official API for this: see README. Run time is recorded by sensi-agent and fetched
+National Grid has no official API for this: see README. Run time is recorded by sensi and fetched
 from its bus (sensi.py) whenever an estimate needs it; when it can't be had, that is said, never $0.
 """
 
@@ -35,7 +35,7 @@ logging.getLogger("py_nationalgrid").setLevel(logging.WARNING)  # its debug outp
 
 DAY = 86400
 KEEP_BILLS = 36
-RUNTIME_DAYS = 799  # sensi-agent keeps 800 days and refuses a longer range
+RUNTIME_DAYS = 799  # sensi keeps 800 days and refuses a longer range
 RECENT_BILLS = 12  # enough for a full year of seasons, and rates older than that have moved on
 FETCH_EVERY = DAY  # a bill arrives monthly, so there's no reason to sign in more often
 RETRY_AFTER = 6 * 3600  # not sooner: repeated sign-ins could lock the account
@@ -210,7 +210,7 @@ class Gas:
         if bills:
             self.data["announced"] = bills[-1]["end"]
 
-    # --- Run time, from sensi-agent ---
+    # --- Run time, from sensi ---
 
     def _runtime(self, first: str, stop: str) -> dict | None:
         """Run time for [first, stop) and for the recent bills' periods, in one call; None if it can't be had."""
@@ -303,7 +303,7 @@ class Gas:
         got = self._runtime(first, stop)
         if got is None:
             return ("🔥 Heating last week: run time missing",
-                    ["sensi-agent couldn't be reached for the thermostats' run time, so there's no heating "
+                    ["sensi couldn't be reached for the thermostats' run time, so there's no heating "
                      "estimate this week. The next report tries again."], "")
         ran = window(got["days"], first, stop)
         est = self._estimate(ran, span, got["days"], got.get("thermostats") or [])
@@ -347,7 +347,7 @@ class Gas:
         got = self._runtime(bill["start"], bill["end"])
         base = baseline(bills)
         if got is None:
-            lines.append("No heating split: sensi-agent couldn't be reached for the run time")
+            lines.append("No heating split: sensi couldn't be reached for the run time")
         elif base is not None and (found := bill_heating(bill, got["days"], base)):
             lines.append(f"Heating about {found['heating_therms']:.0f} therms, the rest hot water and cooking")
             lines.append(f"Boiler ran {found['run_hours']:.0f} h, so about {found['therms_per_hour']:.2f} therms per hour")
@@ -375,7 +375,7 @@ class Gas:
 
     def _say_problems(self, now: float) -> None:
         if not self.messages:
-            return  # sensi-agent still says these until the switch-over
+            return  # sensi still says these until the switch-over
         found = {f.key: f for f in self.problems(now)}
         for key, title, line in (("gas:login", "National Grid rejected the login",
                                   "Check NATIONALGRID_USERNAME and NATIONALGRID_PASSWORD. Nothing tries again until they change."),
@@ -419,7 +419,7 @@ class Gas:
         est = self.estimate(first, stop)
         why = None
         if est["runtime_missing"]:
-            why = "run time from sensi-agent was missing"
+            why = "run time from sensi was missing"
         elif est["estimated_total_cost"] is None:
             why = "not enough gas bills yet to price it"
         return {"billed": billed, "month_cost": est["estimated_total_cost"], "heat_cost": est["estimated_heat_cost"],
@@ -440,7 +440,7 @@ class Gas:
                 **self.estimate(first.isoformat(), (today + timedelta(days=1)).isoformat(), elapsed),
                 "non_heating_therms_per_day": round(base, 2) if base is not None else None,
                 "recent_bills": bills[-RECENT_BILLS:],
-                "note": "A rough estimate: boiler hours from the thermostats (via sensi-agent), burn rate and prices "
+                "note": "A rough estimate: boiler hours from the thermostats (via sensi), burn rate and prices "
                         "from the bills. Total cost is all gas including fixed charges; heat cost is what heat adds "
                         "to that. Thermostat hours overlap, so they can add up to more than the boiler hours."}
 

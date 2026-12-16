@@ -9,7 +9,7 @@ Read-only everywhere: it never pays, changes or deletes anything at a utility or
 | Utility | Where it comes from |
 |---|---|
 | Electric | PSEG's bill emails (PDF attached) in a Microsoft 365 shared mailbox, read through Microsoft Graph |
-| Gas | National Grid bills, with boiler run time from sensi-agent for the heating estimate |
+| Gas | National Grid bills, with boiler run time from sensi for the heating estimate |
 | Water | The meter's readings from EyeOnWater, priced at Liberty's published rates |
 
 Settings are in `.env.example`. `python -m spice_must_flow check water|bills|gas` reads one source

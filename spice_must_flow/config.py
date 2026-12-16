@@ -102,7 +102,7 @@ class Config:
     pseg_pdf_password: str = ""  # PSEG locks the bill PDF
     bills_forwarder: str = ""  # who forwards PSEG's emails into the mailbox, if they aren't redirected
 
-    # Gas: National Grid bills, with boiler run time from sensi-agent's bus
+    # Gas: National Grid bills, with boiler run time from sensi's bus
     nationalgrid_username: str = ""
     nationalgrid_password: str = ""
     sensi_bus_url: str = ""
